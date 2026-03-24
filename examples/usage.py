@@ -1,5 +1,5 @@
-from app.models import User
-
+from app.models import User, Post
+#
 # u = User()
 # u.name = "Alice"
 # u.address = "Paris"
@@ -21,13 +21,35 @@ from app.models import User
 # u1.save()
 # u2.save()
 # print(User.filter(id=2)[0].name)
+#
+#
+# # u = User.get(2)
+# # u.name = "Doug"
+# # u.update()
+# # for i in User.filter():
+# #     print(i.name)
+# # u.delete()
+# # for i in User.filter():
+# #     print(i.name)
+#
+# # User.create_table()
+# Post.create_table()
+#
+# u = User(name="Doug", address="Baker", number=12)
+# u.save()
+#
+# p = Post(title="Hello", author=u)
+# p1 = Post(title="2nd", author=u1)
+# p2 = Post(title="3rd", author=u2)
+# p3 = Post(title="4th", author=u2)
+# p4 = Post(title="5th", author=u)
+#
+# p.save()
+# p1.save()
+# p2.save()
+# p3.save()
+# p4.save()
 
-
-u = User.get(2)
-u.name = "Doug"
-u.update()
-for i in User.filter():
-    print(i.name)
-u.delete()
-for i in User.filter():
-    print(i.name)
+cursor = Post.filter(author = 3)
+for entry in cursor:
+    print(entry.title)

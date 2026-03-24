@@ -1,4 +1,4 @@
-from orm.fields import CharField, IntField, Field
+from orm.fields import Field
 from orm.db import conn
 
 class Model:
@@ -19,7 +19,7 @@ class Model:
         table_name = cls.__name__
         fields = []
         for key, item in cls._fields.items():
-            fields.append(f"{key} {item.sql_type}")
+            fields.append(f"{item.column_name} {item.sql_type}")
         sql_str = f"CREATE TABLE IF NOT EXISTS {table_name} (id INTEGER PRIMARY KEY AUTOINCREMENT, " + ", ".join(fields) + ")"
         conn.execute(sql_str)
         conn.commit()
@@ -31,25 +31,26 @@ class Model:
                 raise ValueError(f"{key} is not a valid field on {cls.__name__}")
 
         table_name = cls.__name__
-        sql_str = ""
-        cursor = []
         if len(kwargs) == 0:
             sql_str = f"SELECT * FROM {table_name}"
             cursor = conn.execute(sql_str)
         else:
-            columns = [str(key) for key in kwargs.keys()]
-            for i in range(len(columns)):
-                columns[i] = f"{columns[i]} = ?"
-            sql_str = f"SELECT * FROM {table_name} WHERE {" AND ".join(columns)}"
+            # translate field name → column_name to handle ForeignKey (author → author_id)
+            conditions = []
+            for key in kwargs:
+                if key == "id":
+                    conditions.append("id = ?")
+                else:
+                    conditions.append(f"{cls._fields[key].column_name} = ?")
+
+            sql_str = f"SELECT * FROM {table_name} WHERE {' AND '.join(conditions)}"
             values = tuple(kwargs.values())
             cursor = conn.execute(sql_str, values)
 
         results = cursor.fetchall()
         if len(results) == 0:
             return results
-        else:
-            results = cls._fetch_objects(results)
-            return results
+        return cls._fetch_objects(results)
 
     @classmethod
     def get(cls, id):
@@ -61,9 +62,11 @@ class Model:
         entry = cursor.fetchone()
         if not entry:
             raise ValueError(f"No {cls.__name__} with id={id} found")
-        params = {key:value for key, value in zip(cls._fields, entry[1:])}
-        obj = cls(**params)
+        # use column_name for the key so FK fields map to "author_id" not "author"
+        params = {item.column_name: value for item, value in zip(cls._fields.values(), entry[1:])}
+        obj = cls.__new__(cls)
         obj.id = entry[0]
+        obj.__dict__.update(params)
         return obj
 
 
@@ -71,17 +74,17 @@ class Model:
     def _fetch_objects(cls, fetch: list):
         objs = []
         for i in fetch:
-            id_val = i[0]
-            params = {key:value for key, value in zip(list(cls._fields.keys()), i[1:])}
-            obj = cls(**params)
-            obj.id = id_val
+            params = {item.column_name: value for item, value in zip(cls._fields.values(), i[1:])}
+            obj = cls.__new__(cls)
+            obj.id = i[0]
+            obj.__dict__.update(params)
             objs.append(obj)
         return objs
 
     def save(self):
         table_name = self.__class__.__name__
-        columns = ", ".join(self._fields.keys())
-        values = tuple(getattr(self, key) for key in self._fields.keys())
+        columns = ", ".join(item.column_name for item in self._fields.values())
+        values = tuple(self.__dict__.get(item.column_name) for item in self._fields.values())
         placeholder = ", ".join(["?"] * len(self._fields))
 
         sql_str = f"INSERT INTO {table_name} ({columns}) VALUES ({placeholder})"
@@ -93,10 +96,10 @@ class Model:
         if not self.id:
             raise ValueError("Cannot update entry that does not exist. Use save instead")
 
-        columns = ", ".join([f"{key} = ?" for key in self._fields.keys()])
-        sql_str = f"UPDATE {self.__class__.__name__} SET {columns} WHERE id=?"
-        values = list(getattr(self, key) for key in self._fields.keys())
-        values.append(self.id)
+        columns_set = ", ".join(f"{item.column_name}=?" for item in self._fields.values())
+        sql_str = f"UPDATE {self.__class__.__name__} SET {columns_set} WHERE id=?"
+        values = tuple(self.__dict__.get(item.column_name) for item in self._fields.values())
+        values = (*values, self.id)
         cursor = conn.execute(sql_str, values)
         conn.commit()
 

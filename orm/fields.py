@@ -7,6 +7,10 @@ class Field:
     def __set_name__(self, owner, name):
         self.name = name
 
+    @property
+    def column_name(self):
+        return self.name
+
 
 class CharField(Field):
     sql_type = "TEXT"
@@ -45,4 +49,34 @@ class FloatField(Field):
             instance.__dict__[self.name] = value
         else:
             raise ValueError("Input is not float/double")
+
+
+class ForeignKey(Field):
+    sql_type = "INTEGER"
+    def __init__(self, table):
+        self.to = table
+
+    def __set_name__(self, owner, name):
+        self.name = f"{name}_id"
+        self.field_name = name
+
+    def __set__(self, instance, value):
+        if isinstance(value, int):
+            # raw id coming from DB reconstruction
+            instance.__dict__[self.name] = value
+        elif value is None:
+            instance.__dict__[self.name] = None
+        else:
+            # model instance coming from user code
+            if not value.id:
+                raise ValueError(f"Entry does not exist in table {self.to}")
+            instance.__dict__[self.name] = value.id
+
+    def __get__(self, instance, owner):
+        if instance is None:
+            return self
+        stored_id = instance.__dict__.get(self.name)
+        if stored_id is None:
+            return None
+        return self.to.get(stored_id)
 
