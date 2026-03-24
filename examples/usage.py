@@ -50,6 +50,9 @@ from app.models import User, Post
 # p3.save()
 # p4.save()
 
-cursor = Post.filter(author = 3)
-for entry in cursor:
-    print(entry.title)
+# cursor = Post.filter(author = 3)
+# for entry in cursor:
+# print(entry.title)
+
+u = User.get(3)
+print(u.posts)

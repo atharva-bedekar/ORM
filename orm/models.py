@@ -26,31 +26,24 @@ class Model:
 
     @classmethod
     def filter(cls, **kwargs):
+        column_map = {item.column_name: item for item in cls._fields.values()}
+        valid_columns = set(column_map.keys()) | {"id"}
+
         for key in kwargs:
-            if key not in cls._fields and key != "id":
+            if key not in valid_columns:
                 raise ValueError(f"{key} is not a valid field on {cls.__name__}")
 
         table_name = cls.__name__
-        if len(kwargs) == 0:
+        if not kwargs:
             sql_str = f"SELECT * FROM {table_name}"
             cursor = conn.execute(sql_str)
         else:
-            # translate field name → column_name to handle ForeignKey (author → author_id)
-            conditions = []
-            for key in kwargs:
-                if key == "id":
-                    conditions.append("id = ?")
-                else:
-                    conditions.append(f"{cls._fields[key].column_name} = ?")
-
-            sql_str = f"SELECT * FROM {table_name} WHERE {' AND '.join(conditions)}"
-            values = tuple(kwargs.values())
-            cursor = conn.execute(sql_str, values)
+            conditions = " AND ".join(f"{key} = ?" for key in kwargs)
+            sql_str = f"SELECT * FROM {table_name} WHERE {conditions}"
+            cursor = conn.execute(sql_str, tuple(kwargs.values()))
 
         results = cursor.fetchall()
-        if len(results) == 0:
-            return results
-        return cls._fetch_objects(results)
+        return cls._fetch_objects(results) if results else []
 
     @classmethod
     def get(cls, id):
@@ -62,7 +55,6 @@ class Model:
         entry = cursor.fetchone()
         if not entry:
             raise ValueError(f"No {cls.__name__} with id={id} found")
-        # use column_name for the key so FK fields map to "author_id" not "author"
         params = {item.column_name: value for item, value in zip(cls._fields.values(), entry[1:])}
         obj = cls.__new__(cls)
         obj.id = entry[0]

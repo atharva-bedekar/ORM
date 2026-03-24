@@ -56,9 +56,12 @@ class ForeignKey(Field):
     def __init__(self, table):
         self.to = table
 
+
     def __set_name__(self, owner, name):
         self.name = f"{name}_id"
         self.field_name = name
+        reverse_name = f"{owner.__name__.lower()}s"  # "posts"
+        setattr(self.to, reverse_name, ReverseRelation(owner, self.name))
 
     def __set__(self, instance, value):
         if isinstance(value, int):
@@ -80,3 +83,13 @@ class ForeignKey(Field):
             return None
         return self.to.get(stored_id)
 
+class ReverseRelation:
+    def __init__(self, to, field_name):
+        self.to = to
+        self.field_name = field_name
+
+    def __get__(self, instance, owner):
+        if instance is None:
+            return self
+
+        return self.to.filter(**{self.field_name: instance.id})
